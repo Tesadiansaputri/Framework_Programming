@@ -6,8 +6,11 @@ import {
   Delete,
   Body,
   Param,
+  UsePipes,
+  ValidationPipe,
 } from '@nestjs/common';
 import { OrdersService } from './orders.service.js';
+import { CreateOrderDto } from './dto/create-order.dto.js';
 
 @Controller('orders')
 export class OrdersController {
@@ -24,8 +27,9 @@ export class OrdersController {
   }
 
   @Post()
-  create(@Body() body: any) {
-    return this.ordersService.create(body);
+  @UsePipes(new ValidationPipe({ transform: true }))
+  create(@Body() dto: CreateOrderDto) {
+    return this.ordersService.create(dto);
   }
 
   @Put(':id')

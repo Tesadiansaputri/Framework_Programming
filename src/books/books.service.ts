@@ -1,7 +1,7 @@
 
 import { Injectable, NotFoundException } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
-import { Repository, IsNull } from 'typeorm';
+import { Repository, IsNull, DataSource } from 'typeorm';
 
 import { Book } from './entities/book-entity.js';
 import { Author } from '../author/entities/author.entity.js';
@@ -16,6 +16,8 @@ export class BooksService {
 
     @InjectRepository(Author)
     private readonly authorsRepository: Repository<Author>,
+
+    private readonly dataSource: DataSource,
   ) {}
 
   async findAll(): Promise<Book[]> {
@@ -33,41 +35,42 @@ export class BooksService {
   }
 
   async create(dto: CreateBookDto): Promise<Book> {
-    // Mencari author berdasarkan ID
-    const author = await this.authorsRepository.findOneBy({
-      id: dto.author,
-    });
+    // Buku + relasi author disimpan dalam satu transaksi.
+    // Jika penyimpanan relasi gagal, data buku ikut dibatalkan (ROLLBACK).
+    const savedId = await this.dataSource.transaction(async (manager) => {
+      // Mencari author berdasarkan ID
+      const author = await manager.findOneBy(Author, { id: dto.author });
 
-    if (!author) {
-      throw new NotFoundException(
-        `Author with ID ${dto.author} not found`,
-      );
-    }
+      if (!author) {
+        throw new NotFoundException(
+          `Author with ID ${dto.author} not found`,
+        );
+      }
 
-    // Membuat data buku
-    const newBook = this.booksRepository.create({
-      title: dto.title,
-      isbn: dto.isbn,
-      publishedYear: dto.publishedYear,
-    });
+      // Membuat & menyimpan data buku
+      const newBook = manager.create(Book, {
+        title: dto.title,
+        isbn: dto.isbn,
+        publishedYear: dto.publishedYear,
+        ...(dto.price !== undefined ? { price: dto.price } : {}),
+        ...(dto.stock !== undefined ? { stock: dto.stock } : {}),
+      });
 
-    // Menyimpan buku
-    const savedBook = await this.booksRepository.save(newBook);
+      const savedBook = await manager.save(newBook);
 
-    // Membuat relasi buku dengan author
-    const bookAuthor = this.booksRepository.manager.create(
-      BookAuthor,
-      {
+      // Membuat & menyimpan relasi buku dengan author (tabel book_authors)
+      const bookAuthor = manager.create(BookAuthor, {
         book: savedBook,
-        author: author,
-      },
-    );
+        author,
+      });
 
-    // Menyimpan relasi ke tabel book_authors
-    await this.booksRepository.manager.save(bookAuthor);
+      await manager.save(bookAuthor);
 
-    // Mengembalikan buku beserta relasinya
-    return this.findById(savedBook.id);
+      return savedBook.id;
+    });
+
+    // Mengembalikan buku beserta relasinya (setelah COMMIT)
+    return this.findById(savedId);
   }
 
   async findById(id: string): Promise<Book> {
@@ -90,52 +93,57 @@ export class BooksService {
   }
 
   async update(id: string, dto: CreateBookDto): Promise<Book> {
-    const book = await this.findById(id);
+    // Update buku + relasi author dalam satu transaksi
+    await this.dataSource.transaction(async (manager) => {
+      const book = await manager.findOne(Book, { where: { id } });
 
-    book.title = dto.title;
-    book.isbn = dto.isbn;
-    book.publishedYear = dto.publishedYear;
-
-    if (dto.author) {
-      const author = await this.authorsRepository.findOneBy({
-        id: dto.author,
-      });
-
-      if (!author) {
-        throw new NotFoundException(
-          `Author with ID ${dto.author} not found`,
-        );
+      if (!book) {
+        throw new NotFoundException(`Book with ID ${id} not found`);
       }
 
-      // Mencari relasi buku dan author
-      const existingRelation = await this.booksRepository.manager.findOne(
-        BookAuthor,
-        {
-          where: {
-            book_id: id,
-          },
-        },
-      );
+      book.title = dto.title;
+      book.isbn = dto.isbn;
+      book.publishedYear = dto.publishedYear;
 
-      if (existingRelation) {
-        existingRelation.author = author;
-        existingRelation.author_id = author.id;
+      if (dto.price !== undefined) {
+        book.price = dto.price;
+      }
 
-        await this.booksRepository.manager.save(existingRelation);
-      } else {
-        const newRelation = this.booksRepository.manager.create(
-          BookAuthor,
-          {
+      if (dto.stock !== undefined) {
+        book.stock = dto.stock;
+      }
+
+      if (dto.author) {
+        const author = await manager.findOneBy(Author, { id: dto.author });
+
+        if (!author) {
+          throw new NotFoundException(
+            `Author with ID ${dto.author} not found`,
+          );
+        }
+
+        // Mencari relasi buku dan author
+        const existingRelation = await manager.findOne(BookAuthor, {
+          where: { book_id: id },
+        });
+
+        if (existingRelation) {
+          existingRelation.author = author;
+          existingRelation.author_id = author.id;
+
+          await manager.save(existingRelation);
+        } else {
+          const newRelation = manager.create(BookAuthor, {
             book,
             author,
-          },
-        );
+          });
 
-        await this.booksRepository.manager.save(newRelation);
+          await manager.save(newRelation);
+        }
       }
-    }
 
-    await this.booksRepository.save(book);
+      await manager.save(book);
+    });
 
     return this.findById(id);
   }

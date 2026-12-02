@@ -6,6 +6,8 @@ import { BookAuthor } from '../../book_authors/entities/book_authors.entity.js';
 import { OrderItem } from '../../orders_items/entities/orders_items.entity.js';
 
 @typeorm.Entity({ name: 'Books' })
+@typeorm.Check('check_stock_non_negative', '"stock" >= 0')
+@typeorm.Check('check_price_non_negative', '"price" >= 0')
 export class Book {
   @typeorm.PrimaryGeneratedColumn('uuid')
   id: string;
@@ -18,6 +20,12 @@ export class Book {
 
   @typeorm.Column({ type: 'int', default: 0 })
   publishedYear: number;
+
+  @typeorm.Column({ type: 'decimal', precision: 12, scale: 2, default: 0 })
+  price: number;
+
+  @typeorm.Column({ type: 'int', default: 0 })
+  stock: number;
 
   @typeorm.Column({ type: 'boolean', default: true })
   isAvailable: boolean;
