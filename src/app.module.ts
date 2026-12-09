@@ -22,6 +22,8 @@ import { ShipmentsModule } from './shipments/shipments.module.js';
 
 // Import middleware
 import { LogMiddlewareMiddleware } from './middleware/log-middleware/log-middleware.middleware.js';
+import { RolesModule } from './roles/roles.module.js';
+import { PermissionsModule } from './permissions/permissions.module.js';
 import Joi from 'joi';
 
 @Module({
@@ -48,7 +50,7 @@ import Joi from 'joi';
         password: configService.get<string>('DB_PASSWORD'),
         database: configService.get<string>('DB_DATABASE'),
         autoLoadEntities: true,
-        synchronize: configService.get<string>('NODE_ENV') === 'development',
+        synchronize: false
       }),
     }),
 
@@ -65,6 +67,8 @@ import Joi from 'joi';
     OrdersItemsModule,
     PaymentsModule,
     ShipmentsModule,
+    RolesModule,
+    PermissionsModule,
   ],
   controllers: [AppController],
   providers: [AppService],

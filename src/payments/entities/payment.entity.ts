@@ -11,8 +11,9 @@ import {
   IsString,
   IsNumber,
   IsOptional,
-  Min,
+  // Min,
   MaxLength,
+  Min,
 } from 'class-validator';
 
 import * as typeorm from 'typeorm';

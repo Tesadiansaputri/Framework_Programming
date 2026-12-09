@@ -14,7 +14,11 @@ import {
   PrimaryGeneratedColumn,
   UpdateDateColumn,
   Column,
+  OneToMany,
 } from 'typeorm';
+
+import * as typeorm from 'typeorm';
+import { UserRole } from '../../roles/entities/user-role.entity.js';
 
 @Entity({ name: 'Users' })
 export class User {
@@ -48,6 +52,12 @@ export class User {
     message: 'Password harus mengandung huruf besar, kecil, dan angka',
   })
   password: string;
+
+  @Column({ type: 'boolean', default: true, name: 'is_active' })
+  isActive: boolean;
+
+  @OneToMany(() => UserRole, (userRole) => userRole.user)
+  userRoles: typeorm.Relation<UserRole[]>;
 
   @CreateDateColumn({ name: 'created_at' })
   createdAt: Date;
